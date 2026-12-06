@@ -71,6 +71,28 @@ class Matching(unittest.TestCase):
     def test_nickname_via_unique_last_name_on_team(self):
         self.assertEqual(self.s.player_id_for("Bam Knight", "ARI"), "8122")
 
+    def test_nickname_still_matches_with_position(self):
+        self.assertEqual(self.s.player_id_for("Bam Knight", "ARI", "RB"), "8122")
+
+    def test_teammate_with_same_last_name_but_other_position_is_not_matched(self):
+        # Sleeper lists only the QB; the RB teammate must not inherit his lines
+        s = SleeperScraper()
+        s.process_data([fixtures._sl_line("9999", "passing_yards", 201.5, "1.8", "1.8", "CLE", "QB")],
+                       {"9999": {"full_name": "Shedeur Sanders", "position": "QB", "team": "CLE"}})
+        self.assertEqual(s.player_id_for("Shedeur Sanders", "CLE", "QB"), "9999")
+        self.assertIsNone(s.player_id_for("Raheim Sanders", "CLE", "RB"))
+        self.assertEqual(s.lines_for_id(s.player_id_for("Raheim Sanders", "CLE", "RB")), {})
+
+    def test_same_position_teammates_on_roster_are_not_guessed(self):
+        # Sleeper has lines only for Kameron, but Tez is also a TB WR on Sleeper's roster
+        s = SleeperScraper()
+        roster = {"801": {"full_name": "Kameron Johnson", "last_name": "Johnson", "position": "WR", "team": "TB"},
+                  "802": {"full_name": "Tez Johnson", "last_name": "Johnson", "position": "WR", "team": "TB"}}
+        s.process_data([fixtures._sl_line("801", "receiving_yards", 20.5, "1.8", "1.8", "TB", "WR")], roster)
+        self.assertEqual(s.player_id_for("Kameron Johnson", "TB", "WR"), "801")
+        self.assertIsNone(s.player_id_for("Tez Johnson", "TB", "WR"))
+        self.assertIsNone(s.player_id_for("Tez Johnson", "TB"))
+
     def test_ambiguous_last_name_is_not_guessed(self):
         self.assertIsNone(self.s.player_id_for("JJ Smith", "MIA"))
 

@@ -168,7 +168,7 @@ def build_comparison(by_app, sleeper):
     for info in by_app.values():
         for k, v in info["display"].items():
             display_names.setdefault(k, v)
-        pid = sleeper.player_id_for(info["name"], info["team"]) if sleeper else None
+        pid = sleeper.player_id_for(info["name"], info["team"], info["pos"]) if sleeper else None
         if pid:
             ud_player.setdefault(pid, info)
         sl_lines = sleeper.lines_for_id(pid) if pid else {}
@@ -347,7 +347,7 @@ def build_rankings(by_app, sleeper=None, fantasypros=None):
             continue
         site_stats = {"UD": info["stats"]}
         if sleeper:
-            pid = sleeper.player_id_for(info["name"], info["team"])
+            pid = sleeper.player_id_for(info["name"], info["team"], info["pos"])
             if pid:
                 seen_sleeper_ids.add(pid)
                 site_stats["SL"] = sleeper_site_stats(sleeper.lines_for_id(pid))

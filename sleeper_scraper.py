@@ -98,6 +98,7 @@ class SleeperScraper:
         self._by_name_team = {}         # (name, team) -> player_id
         self._by_name = {}              # name -> {player_ids}
         self._by_last_team = {}         # (last name, team) -> {player_ids}
+        self._roster_last_team = {}     # (last name, team) -> [positions], from the full player list
 
         self.load_config()
 
@@ -154,6 +155,11 @@ class SleeperScraper:
     def process_data(self, data, players):
         """Flatten NFL over/under lines. `players` is Sleeper's player list (id -> player)."""
         self.sleeper_lines, self._lines_by_id = [], {}
+        self._roster_last_team = {}
+        for p in (players or {}).values():
+            last = normalize_name(p.get("last_name") or "").split()
+            if last and p.get("team"):
+                self._roster_last_team.setdefault((last[-1], p["team"]), []).append(str(p.get("position") or "").upper())
         for market in data:
             if market.get("sport") != "nfl" or market.get("subject_type") != "player":
                 continue
@@ -205,11 +211,13 @@ class SleeperScraper:
         return self
 
     # -- matching -----------------------------------------------------------------------
-    def player_id_for(self, name, team=None):
+    def player_id_for(self, name, team=None, position=None):
         """Sleeper player id for a name (+ team), or None. Tries, in order:
         1. exact normalised name + team
         2. name alone, if only one player has it (team abbreviations can differ between sites)
-        3. last name + team, if unique (nicknames, e.g. 'Bam Knight' = 'Zonovan Knight')
+        3. last name + team + position, if unique (nicknames, e.g. 'Bam Knight' = 'Zonovan Knight').
+           The position check keeps teammates who share a last name apart: Raheim Sanders (RB)
+           must not pick up Shedeur Sanders' (QB) lines just because Sleeper only lists Shedeur.
         """
         key = normalize_name(name)
         if not key:
@@ -220,7 +228,18 @@ class SleeperScraper:
         same_name = self._by_name.get(key, set())
         if len(same_name) == 1:
             return next(iter(same_name))
-        same_last = self._by_last_team.get((key.split()[-1], team), set())
+        last = key.split()[-1]
+        same_last = self._by_last_team.get((last, team), set())
+        pos = str(position).upper() if position else None
+        if pos:
+            same_last = {p for p in same_last if str(self.players[p].get("position") or "").upper() == pos}
+        # Sleeper's full roster, not just players with lines: if two teammates share the last name (and
+        # position, when known), e.g. Tez and Kameron Johnson (TB WRs), a last-name match is only a guess.
+        roster = self._roster_last_team.get((last, team), [])
+        if pos:
+            roster = [p for p in roster if p == pos]
+        if len(roster) > 1:
+            return None
         if len(same_last) == 1:
             return next(iter(same_last))
         return None
